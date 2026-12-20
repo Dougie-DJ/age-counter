@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#d9481f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Age counter</title>
+<style>
+/* Layout idea: one narrow column, a tab row to pick a child, a big Y/M/D readout, live totals under it, form only when adding or editing. */
+:root{
+  --bg:#f2f4f1; --card:#ffffff; --ink:#15212b; --muted:#5b6872; --line:#d9dfdc;
+  --accent:#d9481f; --accent-ink:#ffffff; --teal:#1f6b66;
+  --display:system-ui,"Segoe UI",Roboto,sans-serif;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1517; --card:#162024; --ink:#e7eeea; --muted:#93a2a8; --line:#26343a;
+  --accent:#ff7a4d; --accent-ink:#1a0d07; --teal:#6fd0c7; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0e1517; --card:#162024; --ink:#e7eeea; --muted:#93a2a8; --line:#26343a;
+  --accent:#ff7a4d; --accent-ink:#1a0d07; --teal:#6fd0c7; color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);-webkit-text-size-adjust:100%}
+body{padding:max(20px,env(safe-area-inset-top)) 16px max(28px,env(safe-area-inset-bottom))}
+main{max-width:30rem;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+[hidden]{display:none!important}
+h1{font:800 1.05rem/1.2 var(--display);letter-spacing:.02em;text-transform:uppercase;color:var(--muted);margin:0}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.name{font:800 2rem/1.1 var(--display);margin:2px 0 0;text-wrap:balance;overflow-wrap:anywhere}
+.since{color:var(--muted);font-size:.95rem;margin:4px 0 0}
+button{font:inherit;cursor:pointer}
+.link{background:none;border:0;color:var(--teal);font-weight:700;padding:8px 0;min-height:44px}
+.link.danger{color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:0 16px;min-height:44px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chip.add{border-style:dashed;color:var(--teal);background:transparent}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 8px 12px;text-align:center}
+.tile b{display:block;font:800 clamp(2.6rem,15vw,3.6rem)/1 var(--display);font-variant-numeric:tabular-nums;color:var(--accent)}
+.tile span{display:block;margin-top:6px;color:var(--muted);font-size:.85rem;text-transform:uppercase;letter-spacing:.06em}
+.clock{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.clock .label{color:var(--muted);font-size:.85rem;text-transform:uppercase;letter-spacing:.06em}
+.clock b{font:700 1.9rem/1 var(--display);font-variant-numeric:tabular-nums}
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:0;padding:0;list-style:none}
+.list li{display:flex;justify-content:space-between;gap:12px;padding:13px 16px;border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}
+.list span{color:var(--muted)}
+.list b{font-variant-numeric:tabular-nums;text-align:right}
+.next{border-left:4px solid var(--accent);background:var(--card);border-radius:0 14px 14px 0;padding:14px 16px}
+.next p{margin:0}
+.next .big{font:800 1.3rem/1.25 var(--display)}
+.next .sub{color:var(--muted);margin-top:4px;font-size:.95rem}
+form{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 16px;display:flex;flex-direction:column;gap:14px}
+label{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:.95rem}
+label small{font-weight:400;color:var(--muted)}
+input{font:inherit;font-size:1rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;min-height:48px;width:100%}
+input:focus-visible,button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.primary{background:var(--accent);color:var(--accent-ink);border:0;border-radius:12px;min-height:50px;padding:0 24px;font-weight:700;font-size:1rem;flex:1 1 10rem}
+.err{color:var(--accent);font-weight:700;margin:0;min-height:1.2em}
+.note{color:var(--muted);font-size:.85rem;margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<section id="setup" hidden>
+  <div class="top"><h1 id="form-title">Add a child</h1></div>
+  <form id="form" novalidate style="margin-top:12px">
+    <label for="name">Name
+      <input id="name" type="text" autocomplete="off" maxlength="40" placeholder="e.g. your child's name">
+    </label>
+    <div class="row">
+      <label for="dob">Date of birth
+        <input id="dob" type="date" required>
+      </label>
+      <label for="tob">Time <small>Optional</small>
+        <input id="tob" type="time">
+      </label>
+    </div>
+    <p class="err" id="err" role="alert"></p>
+    <div class="actions">
+      <button class="primary" type="submit">Save</button>
+      <button class="link" id="cancel" type="button">Cancel</button>
+    </div>
+    <div class="actions">
+      <p class="note" style="flex:1 1 12rem">Saved on this phone only. Times use this phone's clock and time zone. If no birth time is given, midnight is used.</p>
+      <button class="link danger" id="remove" type="button" hidden>Remove</button>
+    </div>
+  </form>
+</section>
+
+<section id="view" hidden style="display:flex;flex-direction:column;gap:16px">
+  <nav class="chips" id="chips" aria-label="Children"></nav>
+
+  <div class="top">
+    <div>
+      <h1>Age</h1>
+      <p class="name" id="v-name"></p>
+      <p class="since" id="v-since"></p>
+    </div>
+    <button class="link" id="edit" type="button">Edit</button>
+  </div>
+
+  <div class="tiles">
+    <div class="tile"><b id="t-y">0</b><span id="l-y">years</span></div>
+    <div class="tile"><b id="t-m">0</b><span id="l-m">months</span></div>
+    <div class="tile"><b id="t-d">0</b><span id="l-d">days</span></div>
+  </div>
+
+  <div class="clock">
+    <span class="label">plus</span>
+    <b id="t-hms">00:00:00</b>
+  </div>
+
+  <ul class="list">
+    <li><span>In weeks</span><b id="s-weeks"></b></li>
+    <li><span>Total days</span><b id="s-days"></b></li>
+    <li><span>Total hours</span><b id="s-hours"></b></li>
+    <li><span>Total seconds</span><b id="s-secs"></b></li>
+  </ul>
+
+  <div class="next">
+    <p class="big" id="n-big"></p>
+    <p class="sub" id="n-sub"></p>
+  </div>
+
+  <p class="note" id="clock-note"></p>
+  <p class="note" id="store-note" hidden>This browser blocked saving, so the dates will need entering again next time.</p>
+</section>
+
+</main>
+
+<script>
+(function(){
+  var KEY='age-counter-v2', OLD='age-counter-v1';
+  var $=function(id){return document.getElementById(id)};
+  var canStore=true, state={people:[],sel:null}, editingId=null, timer=null, confirmRemove=false;
+
+  function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+
+  function load(){
+    try{
+      var s=localStorage.getItem(KEY);
+      if(s){var o=JSON.parse(s);if(o&&Array.isArray(o.people))return o}
+      var old=localStorage.getItem(OLD);
+      if(old){var p=JSON.parse(old);if(p&&p.dob)return {people:[{id:uid(),name:p.name||'Son',dob:p.dob,tob:p.tob||''}],sel:null}}
+    }catch(e){canStore=false}
+    return {people:[],sel:null};
+  }
+  function save(){
+    try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){canStore=false}
+  }
+  function current(){
+    for(var i=0;i<state.people.length;i++)if(state.people[i].id===state.sel)return state.people[i];
+    return state.people[0]||null;
+  }
+
+  function addMonths(d,n){
+    var r=new Date(d.getFullYear(),d.getMonth()+n,1,d.getHours(),d.getMinutes(),d.getSeconds());
+    var last=new Date(r.getFullYear(),r.getMonth()+1,0).getDate();
+    r.setDate(Math.min(d.getDate(),last));
+    return r;
+  }
+  function addDays(d,k){
+    return new Date(d.getFullYear(),d.getMonth(),d.getDate()+k,d.getHours(),d.getMinutes(),d.getSeconds());
+  }
+  function parts(birth,now){
+    var m=(now.getFullYear()-birth.getFullYear())*12+now.getMonth()-birth.getMonth();
+    while(m>0&&addMonths(birth,m)>now)m--;
+    var a=addMonths(birth,m);
+    var k=Math.floor((now-a)/864e5)+1;
+    while(k>0&&addDays(a,k)>now)k--;
+    while(addDays(a,k+1)<=now)k++;
+    var rem=now-addDays(a,k);
+    return {y:Math.floor(m/12),m:m%12,d:k,
+      h:Math.floor(rem/36e5),mi:Math.floor(rem%36e5/6e4),s:Math.floor(rem%6e4/1e3)};
+  }
+  function plural(n,w){return n===1?w:w+'s'}
+  function pad(n){return String(n).padStart(2,'0')}
+  function num(n){return n.toLocaleString('en-GB')}
+  var fmtDate=new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  var fmtShort=new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+
+  function birthDate(p){
+    var d=p.dob.split('-').map(Number), t=(p.tob||'00:00').split(':').map(Number);
+    return new Date(d[0],d[1]-1,d[2],t[0]||0,t[1]||0,0);
+  }
+
+  function render(){
+    var person=current();
+    if(!person)return;
+    var now=new Date(), birth=birthDate(person);
+    if(now<birth){
+      $('t-y').textContent=$('t-m').textContent=$('t-d').textContent='0';
+      $('t-hms').textContent='00:00:00';
+      $('n-big').textContent='Not born yet';
+      $('n-sub').textContent='Arrives '+fmtDate.format(birth)+'.';
+      ['s-weeks','s-days','s-hours','s-secs'].forEach(function(i){$(i).textContent='0'});
+      return;
+    }
+    var p=parts(birth,now);
+    $('t-y').textContent=p.y; $('l-y').textContent=plural(p.y,'year');
+    $('t-m').textContent=p.m; $('l-m').textContent=plural(p.m,'month');
+    $('t-d').textContent=p.d; $('l-d').textContent=plural(p.d,'day');
+    $('t-hms').textContent=pad(p.h)+':'+pad(p.mi)+':'+pad(p.s);
+
+    var ms=now-birth, days=Math.floor(ms/864e5), w=Math.floor(days/7), rd=days%7;
+    $('s-weeks').textContent=num(w)+' '+plural(w,'week')+(rd?', '+rd+' '+plural(rd,'day'):'');
+    $('s-days').textContent=num(days);
+    $('s-hours').textContent=num(Math.floor(ms/36e5));
+    $('s-secs').textContent=num(Math.floor(ms/1e3));
+
+    var today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+    var bday=new Date(birth.getFullYear(),birth.getMonth(),birth.getDate());
+    if(p.y>=1&&p.m===0&&p.d===0){
+      $('n-big').textContent='Birthday today: turned '+p.y;
+      $('n-sub').textContent=fmtDate.format(today);
+    }else{
+      var nextAge=p.y+1;
+      var nb=addMonths(bday,12*nextAge);
+      var left=Math.round((nb-today)/864e5);
+      $('n-big').textContent=left===1?'Turns '+nextAge+' tomorrow':'Turns '+nextAge+' in '+num(left)+' days';
+      $('n-sub').textContent=fmtDate.format(nb);
+    }
+  }
+
+  function drawChips(sel){
+    var box=$('chips');
+    box.textContent='';
+    state.people.forEach(function(p){
+      var b=document.createElement('button');
+      b.type='button'; b.className='chip'; b.textContent=p.name;
+      b.setAttribute('aria-pressed',p.id===sel.id?'true':'false');
+      b.addEventListener('click',function(){state.sel=p.id;save();show()});
+      box.appendChild(b);
+    });
+    var add=document.createElement('button');
+    add.type='button'; add.className='chip add'; add.textContent='+ Add child';
+    add.addEventListener('click',function(){openForm(null)});
+    box.appendChild(add);
+  }
+
+  function show(){
+    var person=current();
+    if(!person){openForm(null);return}
+    state.sel=person.id;
+    $('setup').hidden=true; $('view').hidden=false;
+    drawChips(person);
+    $('v-name').textContent=person.name;
+    $('v-since').textContent='Born '+fmtShort.format(birthDate(person))+(person.tob?' at '+person.tob:'');
+    var tz='';try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone}catch(e){}
+    $('clock-note').textContent='Calculated from this phone\u2019s clock'+(tz?' ('+tz.replace(/_/g,' ')+')':'')+'.';
+    $('store-note').hidden=canStore;
+    render();
+    clearInterval(timer);
+    timer=setInterval(render,1000);
+  }
+
+  function openForm(id){
+    clearInterval(timer);
+    editingId=id; confirmRemove=false;
+    var p=null;
+    state.people.forEach(function(x){if(x.id===id)p=x});
+    $('view').hidden=true; $('setup').hidden=false;
+    $('form-title').textContent=p?'Edit '+p.name:(state.people.length?'Add a child':'Add your first child');
+    $('name').value=p?p.name:'';
+    $('dob').value=p?p.dob:'';
+    $('tob').value=p?(p.tob||''):'';
+    $('err').textContent='';
+    $('cancel').hidden=!state.people.length;
+    $('remove').hidden=!p;
+    $('remove').textContent='Remove';
+  }
+
+  $('form').addEventListener('submit',function(e){
+    e.preventDefault();
+    var name=$('name').value.trim(), dob=$('dob').value, tob=$('tob').value;
+    if(!name){$('err').textContent='Enter a name.';return}
+    if(!dob){$('err').textContent='Enter a date of birth.';return}
+    var p={id:editingId||uid(),name:name,dob:dob,tob:tob};
+    if(birthDate(p)>new Date(Date.now()+366*864e5)){$('err').textContent='That date is more than a year away. Check the year.';return}
+    var found=false;
+    state.people=state.people.map(function(x){if(x.id===p.id){found=true;return p}return x});
+    if(!found)state.people.push(p);
+    state.sel=p.id;
+    save(); show();
+  });
+  $('cancel').addEventListener('click',show);
+  $('edit').addEventListener('click',function(){var c=current();if(c)openForm(c.id)});
+  $('remove').addEventListener('click',function(){
+    if(!confirmRemove){confirmRemove=true;$('remove').textContent='Tap again to remove';return}
+    state.people=state.people.filter(function(x){return x.id!==editingId});
+    state.sel=null;
+    save(); show();
+  });
+  document.addEventListener('visibilitychange',function(){if(!document.hidden&&!$('view').hidden)render()});
+
+  state=load();
+  show();
+  if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
+})();
+</script>
+</body>
+</html>
